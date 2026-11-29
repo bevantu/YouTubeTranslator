@@ -43,6 +43,62 @@
   cursor: pointer;
 }
 
+.yb-subtitle-container[data-position-custom="false"][data-position="top"] {
+  top: max(22px, env(safe-area-inset-top));
+  bottom: auto;
+}
+
+.yb-subtitle-container[data-position-custom="false"][data-position="bottom"] {
+  top: auto;
+  bottom: clamp(64px, 10vh, 112px);
+}
+
+/* Position and scale are isolated so transform math stays stable. */
+.yb-subtitle-container[data-drag-enabled="true"] {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+.yb-subtitle-container[data-drag-enabled="true"] .yb-subtitle-visual {
+  pointer-events: auto;
+}
+
+.yb-subtitle-container.yb-subtitle-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.yb-subtitle-container[data-position-custom="true"][data-position] {
+  top: var(--yb-position-y, 0px);
+  left: var(--yb-position-x, 0px);
+  right: auto;
+  bottom: auto;
+  width: max-content;
+  max-width: none;
+  transform: none;
+}
+
+.yb-subtitle-container[data-position-custom="true"] .yb-subtitle-visual {
+  width: max-content;
+  max-width: none;
+}
+
+.yb-subtitle-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  transform: scale(var(--yb-subtitle-scale, 1));
+  transform-origin: center top;
+}
+
+.yb-subtitle-container[data-position-custom="true"] .yb-subtitle-visual {
+  transform-origin: top left;
+}
+
+/* Keep line styling shared with the existing caption presentation. */
 .yb-subtitle-line {
   background: var(--yb-bg-dark);
   backdrop-filter: blur(12px);
@@ -1263,6 +1319,8 @@ html[data-yb-display-mode="translated"] .yb-subtitle-original {
 
 /* === Subtitle Optimizer Patch: readability guardrails === */
 .yb-subtitle-container {
+  left: 50%;
+  right: auto;
   width: min(86vw, 1120px);
   max-width: 92%;
   bottom: clamp(64px, 10vh, 112px);
