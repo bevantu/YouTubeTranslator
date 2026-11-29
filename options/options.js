@@ -15,6 +15,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         localModel: document.getElementById('localModel'),
         fontSize: document.getElementById('fontSize'),
         fontSizeValue: document.getElementById('fontSizeValue'),
+        subtitleScale: document.getElementById('subtitleScale'),
+        subtitleScaleValue: document.getElementById('subtitleScaleValue'),
+        subtitleDragEnabled: document.getElementById('subtitleDragEnabled'),
+        resetSubtitlePosition: document.getElementById('resetSubtitlePosition'),
         subtitlePosition: document.getElementById('subtitlePosition'),
         backgroundOpacity: document.getElementById('subtitleBackgroundOpacity'),
         backgroundOpacityValue: document.getElementById('backgroundOpacityValue'),
@@ -54,12 +58,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         els.fontSizeValue.textContent = els.fontSize.value;
         updatePreview();
     });
+    els.subtitleScale.addEventListener('input', () => {
+        els.subtitleScaleValue.textContent = els.subtitleScale.value;
+    });
     els.backgroundOpacity.addEventListener('input', () => {
         els.backgroundOpacityValue.textContent = els.backgroundOpacity.value;
         updatePreview();
     });
     [
-        els.fontSize, els.backgroundOpacity, els.subtitlePosition,
+        els.fontSize, els.subtitleScale, els.subtitleDragEnabled, els.backgroundOpacity, els.subtitlePosition,
         els.knownColor, els.unknownColor,
         ...document.querySelectorAll('input[name="subtitleDisplayMode"]')
     ].forEach(control => {
@@ -110,6 +117,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (error) {
             populateForm(settings);
             showSaveMessage(`Could not save settings: ${error.message}`, true);
+        }
+    });
+
+    // Reset custom subtitle position
+    els.resetSubtitlePosition.addEventListener('click', async () => {
+        try {
+            settings = await StorageHelper.updateSettings({ subtitlePositionCustom: false });
+            showSaveMessage('Subtitle position reset.', false, 1400);
+        } catch (error) {
+            populateForm(settings);
+            showSaveMessage(`Could not reset subtitle position: ${error.message}`, true);
         }
     });
 
@@ -195,6 +213,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Display settings
         els.fontSize.value = s.fontSize;
         els.fontSizeValue.textContent = s.fontSize;
+        els.subtitleScale.value = s.subtitleScalePercent;
+        els.subtitleScaleValue.textContent = s.subtitleScalePercent;
+        els.subtitleDragEnabled.checked = s.subtitleDragEnabled;
         els.subtitlePosition.value = s.subtitlePosition;
         els.backgroundOpacity.value = Math.round(s.subtitleBackgroundOpacity * 100);
         els.backgroundOpacityValue.textContent = Math.round(s.subtitleBackgroundOpacity * 100);
@@ -228,6 +249,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             showPanel: els.showPanel.checked,
             subtitleDisplayMode: displayMode,
             fontSize: parseInt(els.fontSize.value),
+            subtitleScalePercent: parseInt(els.subtitleScale.value),
+            subtitleDragEnabled: els.subtitleDragEnabled.checked,
             subtitlePosition: els.subtitlePosition.value,
             subtitleBackgroundOpacity: parseInt(els.backgroundOpacity.value) / 100,
             knownWordColor: els.knownColor.value,
@@ -246,6 +269,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             showOriginalSubtitle: displayMode !== 'translated',
             showTranslatedSubtitle: displayMode !== 'original',
             fontSize: parseInt(els.fontSize.value),
+            subtitleScalePercent: parseInt(els.subtitleScale.value),
+            subtitleDragEnabled: els.subtitleDragEnabled.checked,
             subtitlePosition: els.subtitlePosition.value,
             subtitleBackgroundOpacity: parseInt(els.backgroundOpacity.value) / 100,
             knownWordColor: els.knownColor.value,
