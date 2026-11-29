@@ -28,7 +28,8 @@ test('subtitle rendering uses a reusable nested visual layer', () => {
   const css = readFileSync(join(root, 'content/content.css'), 'utf8');
   assert.match(css, /\.yb-subtitle-visual\s*\{[^}]*transform-origin:\s*center top;/);
   assert.match(css, /\.yb-subtitle-container\[data-position-custom="true"\] \.yb-subtitle-visual\s*\{[^}]*transform-origin:\s*top left;/);
-  assert.match(css, /\.yb-subtitle-container\[data-position-custom="true"\]\s*\{[^}]*width:\s*max-content/);
+  assert.match(css, /\.yb-subtitle-container\[data-position-custom="true"\]\[data-position\]\s*\{[^}]*top:\s*var\(--yb-position-y/);
+  assert.match(css, /\.yb-subtitle-container\[data-position-custom="true"\]\[data-position\]\s*\{[^}]*width:\s*max-content/);
 });
 
 test('drag handling uses the configured threshold and persists only completed gestures', () => {

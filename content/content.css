@@ -69,7 +69,7 @@
   user-select: none;
 }
 
-.yb-subtitle-container[data-position-custom="true"] {
+.yb-subtitle-container[data-position-custom="true"][data-position] {
   top: var(--yb-position-y, 0px);
   left: var(--yb-position-x, 0px);
   right: auto;
