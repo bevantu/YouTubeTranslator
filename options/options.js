@@ -60,6 +60,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     els.subtitleScale.addEventListener('input', () => {
         els.subtitleScaleValue.textContent = els.subtitleScale.value;
+        updatePreview();
     });
     els.backgroundOpacity.addEventListener('input', () => {
         els.backgroundOpacityValue.textContent = els.backgroundOpacity.value;
@@ -305,16 +306,74 @@ document.addEventListener('DOMContentLoaded', async () => {
         }, 150);
     }
 
+    let previewDrag = null;
+    function initializePreviewDragging() {
+        if (!els.preview) return;
+        const video = els.preview.querySelector('.preview-video');
+        const captions = els.preview.querySelector('.preview-captions');
+        if (!video || !captions) return;
+
+        video.addEventListener('mousedown', event => {
+            if (!els.subtitleDragEnabled.checked || !captions.contains(event.target)) return;
+
+            const videoRect = video.getBoundingClientRect();
+            const scale = Number(els.subtitleScale.value) / 100 || 1;
+            const width = captions.offsetWidth * scale;
+            const height = captions.offsetHeight * scale;
+            captions.classList.add('is-positioned');
+            captions.style.left = `${Math.max(0, (video.clientWidth - width) / 2)}px`;
+            captions.style.top = `${els.preview.dataset.position === 'top' ? 40 : Math.max(0, video.clientHeight - height - 28)}px`;
+            captions.style.right = 'auto';
+            captions.style.bottom = 'auto';
+            const captionRect = captions.getBoundingClientRect();
+            previewDrag = {
+                offsetX: (event.clientX - captionRect.left) / scale,
+                offsetY: (event.clientY - captionRect.top) / scale
+            };
+            captions.classList.add('is-dragging');
+            event.preventDefault();
+        });
+
+        document.addEventListener('mousemove', event => {
+            if (!previewDrag) return;
+            if (!els.subtitleDragEnabled.checked) {
+                previewDrag = null;
+                captions.classList.remove('is-dragging');
+                return;
+            }
+            const videoRect = video.getBoundingClientRect();
+            const scale = Number(els.subtitleScale.value) / 100 || 1;
+            const width = captions.offsetWidth;
+            const height = captions.offsetHeight;
+            const maxLeft = Math.max(0, video.clientWidth / scale - width);
+            const maxTop = Math.max(0, video.clientHeight / scale - height);
+            const left = Math.min(maxLeft, Math.max(0, (event.clientX - videoRect.left) / scale - previewDrag.offsetX));
+            const top = Math.min(maxTop, Math.max(0, (event.clientY - videoRect.top) / scale - previewDrag.offsetY));
+            captions.style.left = `${left}px`;
+            captions.style.top = `${top}px`;
+        });
+
+        document.addEventListener('mouseup', () => {
+            if (!previewDrag) return;
+            previewDrag = null;
+            captions.classList.remove('is-dragging');
+        });
+    }
+
     function updatePreview() {
         if (!els.preview) return;
         const mode = document.querySelector('input[name="subtitleDisplayMode"]:checked')?.value || 'bilingual';
         els.preview.dataset.mode = mode;
         els.preview.dataset.position = els.subtitlePosition.value;
+        els.preview.dataset.dragEnabled = String(els.subtitleDragEnabled.checked);
+        els.preview.style.setProperty('--preview-scale', String(Number(els.subtitleScale.value) / 100));
         els.preview.style.setProperty('--preview-font-size', `${els.fontSize.value}px`);
         els.preview.style.setProperty('--preview-bg-opacity', String(parseInt(els.backgroundOpacity.value) / 100));
         els.preview.style.setProperty('--preview-known-color', els.knownColor.value);
         els.preview.style.setProperty('--preview-unknown-color', els.unknownColor.value);
     }
+
+    initializePreviewDragging();
 
     /**
      * Load vocabulary statistics

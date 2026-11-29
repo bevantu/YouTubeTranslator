@@ -99,6 +99,29 @@ test('display settings page exposes and saves scale, drag, and position reset co
   assert.match(options, /updateSettings\(\{\s*subtitlePositionCustom:\s*false\s*\}\)/);
 });
 
+test('live preview applies scale and drag state immediately', () => {
+  const options = readFileSync(join(root, 'options/options.js'), 'utf8');
+
+  assert.match(options, /els\.subtitleScale\.addEventListener\('input',[\s\S]*?updatePreview\(\)/);
+  assert.match(options, /--preview-scale/);
+  assert.match(options, /subtitleDragEnabled\.checked/);
+  assert.match(options, /dataset\.dragEnabled/);
+  const css = readFileSync(join(root, 'options/options.css'), 'utf8');
+  assert.match(css, /\.preview-captions\s*\{[^}]*transform:\s*scale\(var\(--preview-scale, 1\)\)/);
+  assert.match(css, /data-drag-enabled="true"\]\s+\.preview-captions\s*\{[^}]*cursor:\s*grab/);
+});
+
+test('live preview dragging stays local and respects the enabled toggle', () => {
+  const options = readFileSync(join(root, 'options/options.js'), 'utf8');
+
+  const dragHandler = options.match(/function initializePreviewDragging\(\) \{[\s\S]*?(?=\n    function updatePreview\(\))/)?.[0] || '';
+  assert.match(dragHandler, /mousedown/);
+  assert.match(dragHandler, /mousemove/);
+  assert.match(dragHandler, /mouseup/);
+  assert.match(dragHandler, /dataset\.dragEnabled|subtitleDragEnabled\.checked/);
+  assert.doesNotMatch(dragHandler, /StorageHelper/);
+});
+
 test('scale keyboard shortcut requires Ctrl+Alt, steps by ten, and ignores editable targets', () => {
   const content = readFileSync(join(root, 'content/content.js'), 'utf8');
   assert.match(content, /event\.ctrlKey && event\.altKey && !event\.shiftKey && !event\.metaKey/);
