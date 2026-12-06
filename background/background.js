@@ -165,7 +165,15 @@ function updateStoredSettings(patch = {}) {
                 reject(new Error(chrome.runtime.lastError.message || 'Could not read settings.'));
                 return;
             }
-            const settings = { ...(result?.settings || {}), ...(patch || {}) };
+            const current = result?.settings || {};
+            // Relative mutations share this queue with ordinary settings patches.
+            // Read their base only when the operation reaches the front of it.
+            const changes = typeof patch === 'function' ? patch(current) : patch;
+            if (changes === null) {
+                resolve(current);
+                return;
+            }
+            const settings = { ...current, ...(changes || {}) };
             chrome.storage.sync.set({ settings }, () => {
                 if (chrome.runtime?.lastError) reject(new Error(chrome.runtime.lastError.message || 'Could not save settings.'));
                 else resolve(settings);
@@ -174,6 +182,18 @@ function updateStoredSettings(patch = {}) {
     }));
     settingsMutation = operation.catch(() => undefined);
     return operation;
+}
+
+function adjustStoredSubtitleScale(delta) {
+    if (delta !== 10 && delta !== -10) {
+        return Promise.reject(new Error('Subtitle scale adjustment must be +10 or -10.'));
+    }
+    return updateStoredSettings(current => {
+        const raw = Number(current.subtitleScalePercent);
+        const scale = Number.isFinite(raw) ? Math.min(300, Math.max(1, Math.round(raw))) : 100;
+        const subtitleScalePercent = Math.min(300, Math.max(1, scale + delta));
+        return subtitleScalePercent === scale ? null : { subtitleScalePercent };
+    });
 }
 
 function updateStoredVocabularyEntry(entry = {}) {
@@ -250,6 +270,12 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
 // ─── Message Router ───────────────────────────────────────────────────────────
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message.action === 'adjustSubtitleScale') {
+        adjustStoredSubtitleScale(message.delta)
+            .then(settings => sendResponse({ success: true, settings }))
+            .catch(error => sendResponse({ success: false, error: error.message }));
+        return true;
+    }
     if (message.action === 'updateSettings') {
         updateStoredSettings(message.patch || {})
             .then(settings => sendResponse({ success: true, settings }))

@@ -46,6 +46,14 @@ const SubtitleManager = {
     dragState: null,
     dragHandlersInstalled: false,
     suppressNextClick: false,
+    dragHandlersCleanup: null,
+    dragGestureCleanup: null,
+    clickSuppressionCleanup: null,
+    dragHandlersElement: null,
+    observedPlayer: null,
+    observedVisual: null,
+    insertTimerId: null,
+    positionSaveVersion: 0,
 
     // ── Init ──────────────────────────────────────────────────────────────────
 
@@ -70,24 +78,32 @@ const SubtitleManager = {
     // ── Subtitle container ────────────────────────────────────────────────────
 
     createSubtitleContainer() {
-        const existing = document.getElementById('yt-bilingual-subtitles');
-        if (existing) {
-            this.subtitleContainer = existing;
-            this.subtitleVisual = existing.querySelector('.yb-subtitle-visual');
-        } else {
-            this.subtitleContainer = document.createElement('div');
-            this.subtitleContainer.id = 'yt-bilingual-subtitles';
-            this.subtitleContainer.className = 'yb-subtitle-container';
+        if (this.insertTimerId) {
+            clearInterval(this.insertTimerId);
+            this.insertTimerId = null;
         }
+        const existing = document.getElementById('yt-bilingual-subtitles');
+        this.subtitleContainer = existing || document.createElement('div');
+        this.subtitleContainer.id = 'yt-bilingual-subtitles';
+        this.subtitleContainer.className = 'yb-subtitle-container';
         this.ensureSubtitleVisual();
 
+        const container = this.subtitleContainer;
         const tryInsert = () => {
+            if (this.subtitleContainer !== container) return true;
             const player = document.querySelector('#movie_player');
-            if (player && this.subtitleContainer.parentElement !== player) player.appendChild(this.subtitleContainer);
-            return Boolean(player);
+            if (!player) return false;
+            if (container.parentElement !== player) player.appendChild(container);
+            this.observeSubtitleGeometry();
+            this.updateDisplayTransform();
+            return true;
         };
         if (!tryInsert()) {
-            const iv = setInterval(() => { if (tryInsert()) clearInterval(iv); }, 300);
+            this.insertTimerId = setInterval(() => {
+                if (!tryInsert()) return;
+                clearInterval(this.insertTimerId);
+                this.insertTimerId = null;
+            }, 300);
         }
     },
 
@@ -99,8 +115,16 @@ const SubtitleManager = {
             visual.className = 'yb-subtitle-visual';
             this.subtitleContainer.appendChild(visual);
         }
-        this.subtitleVisual = visual;
+        if (this.subtitleVisual !== visual) {
+            this.subtitleVisual = visual;
+            this.observeSubtitleGeometry();
+        }
         return visual;
+    },
+
+    clearSubtitleVisual() {
+        this.cancelDrag();
+        if (this.subtitleVisual) this.subtitleVisual.replaceChildren();
     },
 
     getTravelRange(playerSize, containerSize) {
@@ -120,133 +144,302 @@ const SubtitleManager = {
         return Math.round(value * 100 / range);
     },
 
+    getPlayerGeometry(player) {
+        const rect = player.getBoundingClientRect();
+        return {
+            left: rect.left + (player.clientLeft || 0),
+            top: rect.top + (player.clientTop || 0),
+            width: player.clientWidth || rect.width,
+            height: player.clientHeight || rect.height
+        };
+    },
+
+    hasPlayerGeometryChanged(state, geometry = this.getPlayerGeometry(state.player)) {
+        return ['left', 'top', 'width', 'height'].some(key =>
+            Math.abs(geometry[key] - state.playerGeometry[key]) > 0.5);
+    },
+
     updateDisplayTransform(settings = this.settings) {
         this.subtitleContainer = this.subtitleContainer || document.getElementById('yt-bilingual-subtitles');
-        if (this.subtitleContainer) this.installDragHandlers();
         if (!settings || !this.subtitleContainer) return;
         this.settings = settings;
+        this.installDragHandlers();
         const visual = this.ensureSubtitleVisual();
         const container = this.subtitleContainer;
+        const player = container.closest('#movie_player') || document.querySelector('#movie_player');
+        const playerGeometry = player ? this.getPlayerGeometry(player) : null;
+        const state = this.dragState;
+        // Keep drag pixels separate from current settings. A settings change may
+        // cancel the gesture, but must never be undone by its eventual pointerup.
+        const geometryKeys = ['subtitleScalePercent', 'fontSize', 'subtitlePosition',
+            'subtitlePositionCustom', 'subtitlePositionX', 'subtitlePositionY', 'subtitleDisplayMode'];
+        if (state && (!settings.subtitleDragEnabled || player !== state.player
+            || this.hasPlayerGeometryChanged(state, playerGeometry)
+            || geometryKeys.some(key => settings[key] !== state.startSettings[key]))) {
+            this.cancelDrag(false);
+        }
+        const dragging = this.dragState?.dragging;
         container.dataset.position = settings.subtitlePosition;
-        container.dataset.positionCustom = String(Boolean(settings.subtitlePositionCustom));
+        container.dataset.positionCustom = String(Boolean(dragging || settings.subtitlePositionCustom));
         container.dataset.dragEnabled = String(Boolean(settings.subtitleDragEnabled));
         container.style.setProperty('--yb-subtitle-scale', String(settings.subtitleScalePercent / 100));
-        const player = container.closest('#movie_player') || document.querySelector('#movie_player');
-        if (!player || !settings.subtitlePositionCustom) {
+        container.style.setProperty('--yb-default-shift-x', '0px');
+        container.style.setProperty('--yb-default-shift-y', '0px');
+        if (!playerGeometry) return;
+
+        // Default and custom modes share exactly the same intrinsic text layout.
+        // Changing the positioning mode must not change wrapping or the drag range.
+        container.style.setProperty('--yb-layout-width', `${Math.max(1, Math.min(1120,
+            playerGeometry.width * 0.92, (window.innerWidth || playerGeometry.width) * 0.86))}px`);
+        const visualRect = visual.getBoundingClientRect();
+        const rangeX = this.getTravelRange(playerGeometry.width, visualRect.width);
+        const rangeY = this.getTravelRange(playerGeometry.height, visualRect.height);
+        if (dragging) {
+            this.dragState.x = Math.min(rangeX, Math.max(0, this.dragState.x));
+            this.dragState.y = Math.min(rangeY, Math.max(0, this.dragState.y));
+            container.style.setProperty('--yb-position-x', `${this.dragState.x}px`);
+            container.style.setProperty('--yb-position-y', `${this.dragState.y}px`);
+        } else if (settings.subtitlePositionCustom) {
+            container.style.setProperty('--yb-position-x', `${this.positionToPixels(settings.subtitlePositionX, rangeX)}px`);
+            container.style.setProperty('--yb-position-y', `${this.positionToPixels(settings.subtitlePositionY, rangeY)}px`);
+        } else {
             container.style.removeProperty('--yb-position-x');
             container.style.removeProperty('--yb-position-y');
+            const x = visualRect.left - playerGeometry.left;
+            const y = visualRect.top - playerGeometry.top;
+            container.style.setProperty('--yb-default-shift-x', `${Math.min(rangeX, Math.max(0, x)) - x}px`);
+            container.style.setProperty('--yb-default-shift-y', `${Math.min(rangeY, Math.max(0, y)) - y}px`);
+        }
+    },
+
+    clearClickSuppression() {
+        this.clickSuppressionCleanup?.();
+        this.clickSuppressionCleanup = null;
+        this.suppressNextClick = false;
+        this.suppressedPointerId = null;
+    },
+
+    suppressDragClick(pointerId, released = false) {
+        this.clearClickSuppression();
+        this.suppressNextClick = true;
+        this.suppressedPointerId = pointerId;
+        let timer = null;
+        const expire = event => {
+            if (event && event.pointerId !== pointerId) return;
+            if (timer !== null) clearTimeout(timer);
+            // The native click belongs to the same dispatch turn as pointerup.
+            timer = setTimeout(() => this.clearClickSuppression(), 0);
+        };
+        const nextGesture = () => this.clearClickSuppression();
+        document.addEventListener('pointerdown', nextGesture, true);
+        document.addEventListener('pointerup', expire, true);
+        document.addEventListener('pointercancel', expire, true);
+        this.clickSuppressionCleanup = () => {
+            if (timer !== null) clearTimeout(timer);
+            document.removeEventListener('pointerdown', nextGesture, true);
+            document.removeEventListener('pointerup', expire, true);
+            document.removeEventListener('pointercancel', expire, true);
+        };
+        if (released) expire();
+    },
+
+    cancelDrag(restore = true, released = false) {
+        const state = this.dragState;
+        if (!state) return;
+        this.dragState = null;
+        this.dragGestureCleanup?.();
+        this.dragGestureCleanup = null;
+        this.subtitleContainer?.classList.remove('yb-subtitle-dragging');
+        if (this.subtitleContainer?.hasPointerCapture?.(state.pointerId)) {
+            this.subtitleContainer.releasePointerCapture(state.pointerId);
+        }
+        if (state.dragging) this.suppressDragClick(state.pointerId, released);
+        if (restore) this.updateDisplayTransform();
+    },
+
+    updateDragPosition(event) {
+        const state = this.dragState;
+        if (!state || !state.dragging) return false;
+        const geometry = this.getPlayerGeometry(state.player);
+        if (this.hasPlayerGeometryChanged(state, geometry)) {
+            this.cancelDrag();
+            return false;
+        }
+        this.subtitleContainer.dataset.positionCustom = 'true';
+        const visualRect = this.subtitleVisual.getBoundingClientRect();
+        const rangeX = this.getTravelRange(geometry.width, visualRect.width);
+        const rangeY = this.getTravelRange(geometry.height, visualRect.height);
+        state.x = Math.min(rangeX, Math.max(0, event.clientX - geometry.left - state.grabOffsetX));
+        state.y = Math.min(rangeY, Math.max(0, event.clientY - geometry.top - state.grabOffsetY));
+        this.subtitleContainer.style.setProperty('--yb-position-x', `${state.x}px`);
+        this.subtitleContainer.style.setProperty('--yb-position-y', `${state.y}px`);
+        return true;
+    },
+
+    finishDrag(event) {
+        const state = this.dragState;
+        if (!state || event.pointerId !== state.pointerId) return;
+        if (!state.dragging) {
+            this.cancelDrag(true, true);
             return;
         }
-
-        const playerRect = player.getBoundingClientRect();
-        const visualRect = visual.getBoundingClientRect();
-        const rangeX = this.getTravelRange(playerRect.width, visualRect.width);
-        const rangeY = this.getTravelRange(playerRect.height, visualRect.height);
-        const x = this.positionToPixels(settings.subtitlePositionX, rangeX);
-        const y = this.positionToPixels(settings.subtitlePositionY, rangeY);
-        container.style.setProperty('--yb-position-x', `${x}px`);
-        container.style.setProperty('--yb-position-y', `${y}px`);
+        if (!this.updateDragPosition(event)) return;
+        const geometry = this.getPlayerGeometry(state.player);
+        const visualRect = this.subtitleVisual.getBoundingClientRect();
+        const patch = {
+            subtitlePositionX: this.pixelsToPosition(state.x, this.getTravelRange(geometry.width, visualRect.width)),
+            subtitlePositionY: this.pixelsToPosition(state.y, this.getTravelRange(geometry.height, visualRect.height)),
+            subtitlePositionCustom: true
+        };
+        const previousPosition = {
+            subtitlePositionX: this.settings.subtitlePositionX,
+            subtitlePositionY: this.settings.subtitlePositionY,
+            subtitlePositionCustom: this.settings.subtitlePositionCustom
+        };
+        const saveVersion = ++this.positionSaveVersion;
+        this.cancelDrag(false, true);
+        this.settings = { ...this.settings, ...patch };
+        this.updateDisplayTransform();
+        StorageHelper.updateSettings(patch).catch(async error => {
+            console.warn('[YT Bilingual] Could not save subtitle position:', error);
+            if (saveVersion !== this.positionSaveVersion || !this.subtitleContainer) return;
+            // Read the last acknowledged position, including another tab's writes.
+            // A failed optimistic save must not undo newer gestures or other fields.
+            let persisted = previousPosition;
+            try { persisted = await StorageHelper.getSettings(); } catch { /* retain the previous position */ }
+            const keys = ['subtitlePositionX', 'subtitlePositionY', 'subtitlePositionCustom'];
+            if (saveVersion !== this.positionSaveVersion || !this.subtitleContainer
+                || keys.some(key => this.settings[key] !== patch[key])) return;
+            const position = Object.fromEntries(keys.map(key => [key, persisted[key]]));
+            this.settings = { ...this.settings, ...position };
+            if (this.dragState) {
+                // A subsequent, not-yet-committed gesture still owns its pixels.
+                this.dragState.startSettings = { ...this.dragState.startSettings, ...position };
+            }
+            this.updateDisplayTransform();
+        });
     },
 
     installDragHandlers() {
-        if (!this.subtitleContainer || this.dragHandlersInstalled) return;
         const container = this.subtitleContainer;
+        if (!container || this.dragHandlersElement === container) return;
+        this.cancelDrag(false);
+        this.dragHandlersCleanup?.();
         const onClick = event => {
-            if (!this.suppressNextClick) return;
+            if (!this.suppressNextClick || (typeof event.pointerId === 'number'
+                && event.pointerId !== this.suppressedPointerId)) return;
             event.preventDefault();
             event.stopPropagation();
-            this.suppressNextClick = false;
+            this.clearClickSuppression();
         };
         const onPointerDown = event => {
             if (!this.settings?.subtitleDragEnabled || event.button !== 0 || !event.isPrimary || this.dragState) return;
             const player = container.closest('#movie_player');
             if (!player) return;
-            const rect = container.getBoundingClientRect();
+            this.clearClickSuppression();
+            const rect = this.subtitleVisual.getBoundingClientRect();
+            const geometry = this.getPlayerGeometry(player);
             this.dragState = {
                 pointerId: event.pointerId,
+                pointerType: event.pointerType,
                 startX: event.clientX,
                 startY: event.clientY,
-                originX: rect.left - player.getBoundingClientRect().left,
-                originY: rect.top - player.getBoundingClientRect().top,
-                originalSettings: this.settings,
+                grabOffsetX: event.clientX - rect.left,
+                grabOffsetY: event.clientY - rect.top,
+                x: rect.left - geometry.left,
+                y: rect.top - geometry.top,
+                startSettings: { ...this.settings },
+                playerGeometry: geometry,
                 dragging: false,
                 player
             };
-        };
-        const onPointerMove = event => {
-            const state = this.dragState;
-            if (!state || state.pointerId !== event.pointerId) return;
-            const dx = event.clientX - state.startX;
-            const dy = event.clientY - state.startY;
-            if (!state.dragging && Math.hypot(dx, dy) > 5) {
-                state.dragging = true;
-                container.setPointerCapture(event.pointerId);
-                container.classList.add('yb-subtitle-dragging');
-            }
-            if (!state.dragging) return;
-            event.preventDefault();
-            const playerRect = state.player.getBoundingClientRect();
-            const visualRect = this.subtitleVisual.getBoundingClientRect();
-            const rangeX = this.getTravelRange(playerRect.width, visualRect.width);
-            const rangeY = this.getTravelRange(playerRect.height, visualRect.height);
-            const x = Math.min(rangeX, Math.max(0, state.originX + dx));
-            const y = Math.min(rangeY, Math.max(0, state.originY + dy));
-            container.style.setProperty('--yb-position-x', `${x}px`);
-            container.style.setProperty('--yb-position-y', `${y}px`);
-            container.dataset.positionCustom = 'true';
-            this.settings = {
-                ...this.settings,
-                subtitlePositionX: this.pixelsToPosition(x, rangeX),
-                subtitlePositionY: this.pixelsToPosition(y, rangeY),
-                subtitlePositionCustom: true
+            const onPointerMove = move => {
+                const state = this.dragState;
+                if (!state || state.pointerId !== move.pointerId) return;
+                if (state.pointerType === 'mouse' && (move.buttons & 1) === 0) {
+                    this.cancelDrag(true, true);
+                    return;
+                }
+                if (!this.settings?.subtitleDragEnabled) {
+                    this.cancelDrag();
+                    return;
+                }
+                const dx = move.clientX - state.startX;
+                const dy = move.clientY - state.startY;
+                if (!state.dragging && Math.hypot(dx, dy) > 5) {
+                    try {
+                        container.setPointerCapture(move.pointerId);
+                    } catch {
+                        this.cancelDrag();
+                        return;
+                    }
+                    state.dragging = true;
+                    container.classList.add('yb-subtitle-dragging');
+                }
+                if (!state.dragging) return;
+                move.preventDefault();
+                this.updateDragPosition(move);
+            };
+            const onPointerUp = up => this.finishDrag(up);
+            const onPointerCancel = cancel => {
+                if (this.dragState?.pointerId === cancel.pointerId) this.cancelDrag(true, true);
+            };
+            const onLayoutChange = () => this.cancelDrag();
+            // Pending clicks are deliberately uncaptured. Global gesture listeners
+            // cover the early-exit gap without retargeting a word's native click.
+            document.addEventListener('pointermove', onPointerMove, { capture: true, passive: false });
+            document.addEventListener('pointerup', onPointerUp, true);
+            document.addEventListener('pointercancel', onPointerCancel, true);
+            document.addEventListener('fullscreenchange', onLayoutChange);
+            window.addEventListener('blur', onLayoutChange);
+            this.dragGestureCleanup = () => {
+                document.removeEventListener('pointermove', onPointerMove, true);
+                document.removeEventListener('pointerup', onPointerUp, true);
+                document.removeEventListener('pointercancel', onPointerCancel, true);
+                document.removeEventListener('fullscreenchange', onLayoutChange);
+                window.removeEventListener('blur', onLayoutChange);
             };
         };
-        const finishPointer = (event, persist) => {
-            const state = this.dragState;
-            if (!state || state.pointerId !== event.pointerId) return;
-            this.dragState = null;
-            container.classList.remove('yb-subtitle-dragging');
-            if (container.hasPointerCapture?.(event.pointerId)) container.releasePointerCapture(event.pointerId);
-            if (!persist || !state.dragging) {
-                this.settings = state.originalSettings;
-                this.updateDisplayTransform(this.settings);
-                return;
-            }
-            this.suppressNextClick = true;
-            setTimeout(() => { this.suppressNextClick = false; }, 0);
-            const playerRect = state.player.getBoundingClientRect();
-            const visualRect = this.subtitleVisual.getBoundingClientRect();
-            const rangeX = this.getTravelRange(playerRect.width, visualRect.width);
-            const rangeY = this.getTravelRange(playerRect.height, visualRect.height);
-            const patch = {
-                subtitlePositionX: this.pixelsToPosition(Math.max(0, state.originX + (event.clientX - state.startX)), rangeX),
-                subtitlePositionY: this.pixelsToPosition(Math.max(0, state.originY + (event.clientY - state.startY)), rangeY),
-                subtitlePositionCustom: true
-            };
-            this.settings = { ...this.settings, ...patch };
-            StorageHelper.updateSettings(patch).catch(error => console.warn('[YT Bilingual] Could not save subtitle position:', error));
+        const onLostCapture = event => {
+            if (this.dragState?.pointerId === event.pointerId) this.cancelDrag();
         };
-        container.addEventListener('click', onClick, true);
+        const onViewportResize = () => this.updateDisplayTransform();
+        // vh/vw rules can change without resizing a fixed-size player or visual.
+        window.addEventListener('resize', onViewportResize);
+        document.addEventListener('click', onClick, true);
         container.addEventListener('pointerdown', onPointerDown);
-        container.addEventListener('pointermove', onPointerMove);
-        container.addEventListener('pointerup', event => finishPointer(event, true));
-        container.addEventListener('pointercancel', event => finishPointer(event, false));
-        container.addEventListener('lostpointercapture', event => finishPointer(event, false));
+        container.addEventListener('lostpointercapture', onLostCapture);
+        this.dragHandlersElement = container;
         this.dragHandlersInstalled = true;
+        this.dragHandlersCleanup = () => {
+            window.removeEventListener('resize', onViewportResize);
+            document.removeEventListener('click', onClick, true);
+            container.removeEventListener('pointerdown', onPointerDown);
+            container.removeEventListener('lostpointercapture', onLostCapture);
+            this.dragHandlersElement = null;
+            this.dragHandlersInstalled = false;
+        };
     },
 
     observeSubtitleGeometry() {
+        const player = this.subtitleContainer?.closest('#movie_player') || document.querySelector('#movie_player');
+        const visual = this.subtitleVisual;
+        if (this.observedPlayer === player && this.observedVisual === visual) return;
+        this.observedPlayer = player;
+        this.observedVisual = visual;
         if (typeof ResizeObserver !== 'undefined') {
             this.resizeObserver?.disconnect();
             this.resizeObserver = new ResizeObserver(() => this.updateDisplayTransform());
-            const player = document.querySelector('#movie_player');
             if (player) this.resizeObserver.observe(player);
-            if (this.subtitleVisual) this.resizeObserver.observe(this.subtitleVisual);
+            if (visual) this.resizeObserver.observe(visual);
         }
-        if (typeof MutationObserver !== 'undefined' && this.subtitleVisual) {
+        if (typeof MutationObserver !== 'undefined') {
             this.positionMutationObserver?.disconnect();
-            this.positionMutationObserver = new MutationObserver(() => this.updateDisplayTransform());
-            this.positionMutationObserver.observe(this.subtitleVisual, { childList: true, subtree: true, characterData: true });
+            this.positionMutationObserver = null;
+            if (visual) {
+                this.positionMutationObserver = new MutationObserver(() => this.updateDisplayTransform());
+                this.positionMutationObserver.observe(visual, { childList: true, subtree: true, characterData: true });
+            }
         }
     },
 
@@ -908,7 +1101,7 @@ const SubtitleManager = {
             // Between captions — clear display
             if (this.lastRenderedText !== '') {
                 this.lastRenderedText = '';
-                if (this.subtitleContainer) this.subtitleContainer.innerHTML = '';
+                this.clearSubtitleVisual();
             }
             return;
         }
@@ -1096,12 +1289,24 @@ const SubtitleManager = {
     },
 
     async updateSettings(newSettings) {
-        this.settings = newSettings;
-        this.vocabulary = await StorageHelper.getVocabulary();
+        // Apply before the asynchronous vocabulary read so an older request cannot
+        // overwrite settings that arrived while it was waiting.
         this.updateDisplayTransform(newSettings);
+        this.vocabulary = await StorageHelper.getVocabulary();
     },
 
     destroy() {
+        this.positionSaveVersion++;
+        this.cancelDrag(false);
+        this.clearClickSuppression();
+        this.dragHandlersCleanup?.();
+        this.dragHandlersCleanup = null;
+        if (this.insertTimerId) {
+            clearInterval(this.insertTimerId);
+            this.insertTimerId = null;
+        }
+        this.observedPlayer = null;
+        this.observedVisual = null;
         this.preTranslating = false; // cancel any ongoing pre-translation loop
         if (this.vocabularyUpdateHandler) {
             document.removeEventListener('yb-vocabulary-updated', this.vocabularyUpdateHandler);

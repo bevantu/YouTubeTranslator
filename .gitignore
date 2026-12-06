@@ -16,3 +16,8 @@ desktop.ini
 *.tmp
 *.bak
 *.bak.*
+
+# Development dependencies and browser test output
+node_modules/
+test-results/
+playwright-report/

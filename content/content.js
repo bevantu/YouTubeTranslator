@@ -598,14 +598,12 @@
             && (event.code === 'ArrowUp' || event.code === 'ArrowDown')) {
             event.preventDefault();
             const delta = event.code === 'ArrowUp' ? 10 : -10;
-            const subtitleScalePercent = Math.min(300, Math.max(1, currentSettings.subtitleScalePercent + delta));
-            if (subtitleScalePercent !== currentSettings.subtitleScalePercent) {
-                currentSettings = StorageHelper.normalizeSettings({ ...currentSettings, subtitleScalePercent });
-                applyCssSettings(currentSettings);
-                StorageHelper.updateSettings({ subtitleScalePercent }).catch(error => {
-                    console.warn('[YT Bilingual] Could not update subtitle scale:', error);
-                });
-            }
+            // Persist an intent, not a value computed from an asynchronous echo.
+            // onChanged applies confirmed state; failed writes cannot leave an
+            // optimistic scale on screen, and other tabs share the same ordering.
+            StorageHelper.adjustSubtitleScale(delta).catch(error => {
+                console.warn('[YT Bilingual] Could not update subtitle scale:', error);
+            });
             return;
         }
         if (event.altKey && event.shiftKey && event.code === 'KeyB') {

@@ -11,7 +11,7 @@ function collectJavaScriptFiles(directory) {
     if (entry.isDirectory() && ignoredDirectories.has(entry.name)) continue;
     const fullPath = join(directory, entry.name);
     if (entry.isDirectory()) files.push(...collectJavaScriptFiles(fullPath));
-    else if (extname(entry.name) === '.js') files.push(fullPath);
+    else if (['.js', '.cjs'].includes(extname(entry.name))) files.push(fullPath);
   }
   return files;
 }

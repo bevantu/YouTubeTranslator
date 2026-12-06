@@ -87,49 +87,8 @@ test('subtitle drag and scale settings normalize defaults, ranges, and invalid v
   assert.equal(invalid.subtitlePositionCustom, false);
 });
 
-test('display settings page exposes and saves scale, drag, and position reset controls', () => {
-  const html = readFileSync(join(root, 'options/options.html'), 'utf8');
-  const options = readFileSync(join(root, 'options/options.js'), 'utf8');
-
-  assert.match(html, /<input type="range" id="subtitleScale"[^>]*min="1"[^>]*max="300"[^>]*step="1"/);
-  assert.match(html, /id="subtitleDragEnabled"/);
-  assert.match(html, /id="resetSubtitlePosition"/);
-  assert.match(options, /subtitleScalePercent:\s*parseInt\(els\.subtitleScale\.value\)/);
-  assert.match(options, /subtitleDragEnabled:\s*els\.subtitleDragEnabled\.checked/);
-  assert.match(options, /updateSettings\(\{\s*subtitlePositionCustom:\s*false\s*\}\)/);
-});
-
-test('live preview applies scale and drag state immediately', () => {
-  const options = readFileSync(join(root, 'options/options.js'), 'utf8');
-
-  assert.match(options, /els\.subtitleScale\.addEventListener\('input',[\s\S]*?updatePreview\(\)/);
-  assert.match(options, /--preview-scale/);
-  assert.match(options, /subtitleDragEnabled\.checked/);
-  assert.match(options, /dataset\.dragEnabled/);
-  const css = readFileSync(join(root, 'options/options.css'), 'utf8');
-  assert.match(css, /\.preview-captions\s*\{[^}]*transform:\s*scale\(var\(--preview-scale, 1\)\)/);
-  assert.match(css, /data-drag-enabled="true"\]\s+\.preview-captions\s*\{[^}]*cursor:\s*grab/);
-});
-
-test('live preview dragging stays local and respects the enabled toggle', () => {
-  const options = readFileSync(join(root, 'options/options.js'), 'utf8');
-
-  const dragHandler = options.match(/function initializePreviewDragging\(\) \{[\s\S]*?(?=\n    function updatePreview\(\))/)?.[0] || '';
-  assert.match(dragHandler, /mousedown/);
-  assert.match(dragHandler, /mousemove/);
-  assert.match(dragHandler, /mouseup/);
-  assert.match(dragHandler, /dataset\.dragEnabled|subtitleDragEnabled\.checked/);
-  assert.doesNotMatch(dragHandler, /StorageHelper/);
-});
-
-test('scale keyboard shortcut requires Ctrl+Alt, steps by ten, and ignores editable targets', () => {
-  const content = readFileSync(join(root, 'content/content.js'), 'utf8');
-  assert.match(content, /event\.ctrlKey && event\.altKey && !event\.shiftKey && !event\.metaKey/);
-  assert.match(content, /event\.code === 'ArrowUp' \? 10 : -10/);
-  assert.match(content, /Math\.min\(300, Math\.max\(1, currentSettings\.subtitleScalePercent \+ delta\)\)/);
-  assert.match(content, /StorageHelper\.updateSettings\(\{ subtitleScalePercent \}\)/);
-  assert.match(content, /if \(!currentSettings\?\.enabled \|\| isEditableTarget\(event\.target\)\) return/);
-});
+// Display controls, preview geometry and keyboard behavior are covered by
+// settings_interactions.test.js and the real browser interaction suite.
 
 test('partial settings saves preserve unrelated preferences', async () => {
   const { storage, state } = loadStorage({

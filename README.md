@@ -18,6 +18,7 @@
 |------|------|
 | 🌍 **双语字幕** | 同时显示视频原文字幕 + AI 翻译字幕 |
 | 🧭 **三种显示模式** | 可随时切换原文、双语、仅译文，并支持顶部/底部位置 |
+| ↔️ **字幕拖动与缩放** | 开启拖动后可调整位置，支持 1%–300% 整体缩放；位置与缩放跨视频保存 |
 | ⏱️ **准确跟随时间** | 保留人工字幕时间，滚动字幕不会提前显示后文，跳转后快速定位 |
 | 🎨 **生词高亮** | 已掌握（绿色）、生词（橙色）、学习中（蓝色虚线）|
 | ⏸️ **点击暂停** | 点击字幕区域暂停/恢复视频 |
@@ -37,7 +38,7 @@
 ### 1. 下载源码
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/YouTubeTranslator.git
+git clone https://github.com/bevantu/YouTubeTranslator.git
 # 或直接下载 ZIP 解压
 ```
 
@@ -186,6 +187,17 @@ YouTubeTranslator/
    - **Subtitles 标签**：完整字幕列表，点击跳转
    - **Vocabulary 标签**：查看所有标记的单词
 
+### 调整字幕位置与大小
+
+- 在设置页开启 **Enable subtitle dragging**，按住字幕拖动；小于等于 5 CSS 像素的移动仍按点击处理，可以正常查词。
+- **Subtitle Scale** 支持 1%–300%，同时缩放文字、背景、内边距与双语行距。`Ctrl+Alt+↑/↓` 每次调整 10 个百分点；输入框内不触发。
+- 默认位置由 **Subtitle Position** 的顶部/底部选择决定。首次拖动后使用保存的自定义位置，跨视频与播放器尺寸恢复。
+- **Reset subtitle position** 恢复顶部/底部默认位置，不改变缩放。关闭拖动也不会清除保存的位置。
+- 设置页 **Live Preview** 的拖动仅用于预览；真正的字幕位置请在视频播放器内调整。
+- 拖动中切换全屏或改变播放器大小会取消当前手势；松手后可重新拖动，避免旧坐标被保存。
+
+更新到 1.1.1 后，在 `chrome://extensions/` 重新加载扩展，并刷新已经打开的 YouTube 页面，使新的内容脚本生效。
+
 ---
 
 ## 🔑 颜色标注说明 / Word Color Guide
@@ -212,6 +224,9 @@ YouTubeTranslator/
 | Font Size | 字幕字体大小（12-28px）|
 | Display Mode | 原文 / 双语 / 仅译文 |
 | Subtitle Position | 字幕显示在播放器顶部或底部 |
+| Subtitle Scale | 字幕整体缩放 1%–300%，默认 100% |
+| Enable subtitle dragging | 开启播放器字幕拖动，默认关闭 |
+| Reset subtitle position | 清除自定义位置，恢复顶部/底部布局，保留缩放 |
 | Background Opacity | 字幕背景透明度 |
 | Auto Translate | 是否自动翻译每条字幕 |
 | Show Panel | 启动时是否自动显示字幕面板 |
@@ -242,10 +257,24 @@ A：可以！任何 Ollama 支持的模型都能用，在设置中修改 Model N
 修改代码后，在项目目录运行：
 
 ```bash
+npm ci
 npm run check
 ```
 
 它会检查扩展引用的文件、脚本语法，以及字幕时序、翻译失败恢复、任务取消、缓存、设置迁移和 Shorts 字幕重放等关键场景。
+
+拖动、点击、缩放、全屏和设置页交互另有真实 Chromium 回归测试：
+
+```bash
+npx playwright install chromium
+npm run test:browser
+# 一次运行语法、单元/集成和浏览器检查
+npm run check:all
+```
+
+需要 Node.js 22 或更新版本；CI 使用 Node.js 24。已有 Chromium 时，可通过 `BROWSER_EXECUTABLE_PATH` 指定可执行文件。安装依赖与浏览器仅用于开发测试，加载扩展不需要 Node.js。
+
+主分支推送与 Pull Request 自动执行同一套检查。测试边界、维护约定及本次修复见 [字幕交互说明](docs/subtitle-interactions.md)。
 
 ---
 

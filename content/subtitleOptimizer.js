@@ -1466,7 +1466,7 @@
             if (this.lastRenderedSignature !== '') {
                 this.lastRenderedSignature = '';
                 this.lastRenderedText = '';
-                if (this.subtitleContainer) this.subtitleContainer.innerHTML = '';
+                this.clearSubtitleVisual?.();
             }
             return;
         }

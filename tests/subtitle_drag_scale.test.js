@@ -18,31 +18,7 @@ function loadSubtitleManager() {
   return context.__manager;
 }
 
-test('subtitle rendering uses a reusable nested visual layer', () => {
-  const source = readFileSync(join(root, 'content/subtitle.js'), 'utf8');
-  assert.match(source, /ensureSubtitleVisual\(\)/);
-  assert.match(source, /visual\.innerHTML = ''/);
-  assert.match(source, /visual\.appendChild\(line\)/);
-  assert.match(source, /visual\.appendChild\(tLine\)/);
-  assert.doesNotMatch(source, /container\.innerHTML = ''/);
-  const css = readFileSync(join(root, 'content/content.css'), 'utf8');
-  assert.match(css, /\.yb-subtitle-visual\s*\{[^}]*transform-origin:\s*center top;/);
-  assert.match(css, /\.yb-subtitle-container\[data-position-custom="true"\] \.yb-subtitle-visual\s*\{[^}]*transform-origin:\s*top left;/);
-  assert.match(css, /\.yb-subtitle-container\[data-position-custom="true"\]\[data-position\]\s*\{[^}]*top:\s*var\(--yb-position-y/);
-  assert.match(css, /\.yb-subtitle-container\[data-position-custom="true"\]\[data-position\]\s*\{[^}]*width:\s*max-content/);
-});
-
-test('drag handling uses the configured threshold and persists only completed gestures', () => {
-  const source = readFileSync(join(root, 'content/subtitle.js'), 'utf8');
-  assert.match(source, /Math\.hypot\(dx, dy\) > 5/);
-  assert.match(source, /!this\.settings\?\.subtitleDragEnabled/);
-  assert.match(source, /pointercancel/);
-  assert.match(source, /suppressNextClick = true/);
-  assert.match(source, /subtitlePositionCustom: true/);
-  assert.match(source, /StorageHelper\.updateSettings\(patch\)/);
-  assert.match(source, /new ResizeObserver\(\(\) => this\.updateDisplayTransform\(\)\)/);
-  assert.match(source, /new MutationObserver\(\(\) => this\.updateDisplayTransform\(\)\)/);
-});
+// Rendering and gesture assertions live in tests/browser/subtitle_interactions.test.cjs.
 
 test('subtitle geometry maps percentages to available travel ranges', () => {
   const manager = loadSubtitleManager();
