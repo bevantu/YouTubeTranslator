@@ -202,6 +202,22 @@
                         </div>
                     </div>
                     <div class="form-group">
+                        <label class="form-label" for="subtitleScale">Subtitle Scale: <span id="subtitleScaleValue">100</span>%</label>
+                        <input type="range" id="subtitleScale" class="form-range" min="1" max="300" step="1" value="100">
+                    </div>
+                    <div class="form-group toggle-group">
+                        <div class="toggle-label">
+                            <label for="subtitleDragEnabled">Enable subtitle dragging</label>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="subtitleDragEnabled" aria-label="Enable subtitle dragging">
+                                <span class="toggle-slider" aria-hidden="true"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <button type="button" id="resetSubtitlePosition" class="btn btn-outline">Reset subtitle position</button>
+                    </div>
+                    <div class="form-group">
                         <label class="form-label">Font Size: <span id="fontSizeValue">16</span>px</label>
                         <input type="range" id="fontSize" class="form-range" min="12" max="28" value="16">
                     </div>

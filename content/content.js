@@ -206,6 +206,7 @@
             container.dataset.position = settings.subtitlePosition;
             container.dataset.displayMode = settings.subtitleDisplayMode;
         }
+        SubtitleManager.updateDisplayTransform?.(settings);
         const player = document.querySelector('#movie_player');
         if (player) player.dataset.ybDisplayMode = settings.subtitleDisplayMode;
 
@@ -593,6 +594,20 @@
 
     document.addEventListener('keydown', event => {
         if (!currentSettings?.enabled || isEditableTarget(event.target)) return;
+        if (event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey
+            && (event.code === 'ArrowUp' || event.code === 'ArrowDown')) {
+            event.preventDefault();
+            const delta = event.code === 'ArrowUp' ? 10 : -10;
+            const subtitleScalePercent = Math.min(300, Math.max(1, currentSettings.subtitleScalePercent + delta));
+            if (subtitleScalePercent !== currentSettings.subtitleScalePercent) {
+                currentSettings = StorageHelper.normalizeSettings({ ...currentSettings, subtitleScalePercent });
+                applyCssSettings(currentSettings);
+                StorageHelper.updateSettings({ subtitleScalePercent }).catch(error => {
+                    console.warn('[YT Bilingual] Could not update subtitle scale:', error);
+                });
+            }
+            return;
+        }
         if (event.altKey && event.shiftKey && event.code === 'KeyB') {
             event.preventDefault();
             SubtitlePanel.cycleDisplayMode?.();

@@ -577,6 +577,7 @@ input:checked+.toggle-slider::before {
     --preview-bg-opacity: 0.84;
     --preview-known-color: #4caf50;
     --preview-unknown-color: #ff9800;
+    --preview-scale: 1;
     margin-bottom: 22px;
 }
 
@@ -602,15 +603,40 @@ input:checked+.toggle-slider::before {
 
 .preview-captions {
     position: absolute;
-    inset-inline: 18px;
+    left: 18px;
+    right: 18px;
     bottom: 28px;
     display: grid;
     justify-items: center;
     gap: 4px;
+    transform: scale(var(--preview-scale, 1));
+    transform-origin: center;
+}
+
+.preview-captions.is-positioned {
+    right: auto;
+    width: max-content;
+    max-width: calc(100% - 36px);
+    transform-origin: top left;
+}
+
+.subtitle-preview[data-drag-enabled="true"] .preview-captions {
+    cursor: grab;
+    outline: 1px dashed rgba(255, 255, 255, 0.45);
+    outline-offset: 5px;
+}
+
+.subtitle-preview[data-drag-enabled="true"] .preview-captions.is-dragging {
+    cursor: grabbing;
 }
 
 .subtitle-preview[data-position="top"] .preview-captions {
     top: 40px;
+    bottom: auto;
+}
+
+.subtitle-preview .preview-captions.is-positioned {
+    top: auto;
     bottom: auto;
 }
 

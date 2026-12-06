@@ -51,6 +51,86 @@ test('settings migration produces one valid display mode and safe visual values'
   assert.equal(migrated.knownWordColor, storage.DEFAULT_SETTINGS.knownWordColor);
 });
 
+test('subtitle drag and scale settings normalize defaults, ranges, and invalid values', () => {
+  const { storage } = loadStorage();
+  const defaults = storage.normalizeSettings();
+  assert.equal(defaults.subtitleScalePercent, 100);
+  assert.equal(defaults.subtitleDragEnabled, false);
+  assert.equal(defaults.subtitlePositionX, 50);
+  assert.equal(defaults.subtitlePositionY, 100);
+  assert.equal(defaults.subtitlePositionCustom, false);
+
+  const normalized = storage.normalizeSettings({
+    subtitleScalePercent: 301.9,
+    subtitleDragEnabled: true,
+    subtitlePositionX: -12.4,
+    subtitlePositionY: 67.8,
+    subtitlePositionCustom: true
+  });
+  assert.equal(normalized.subtitleScalePercent, 300);
+  assert.equal(normalized.subtitleDragEnabled, true);
+  assert.equal(normalized.subtitlePositionX, 0);
+  assert.equal(normalized.subtitlePositionY, 68);
+  assert.equal(normalized.subtitlePositionCustom, true);
+
+  const invalid = storage.normalizeSettings({
+    subtitleScalePercent: 'invalid',
+    subtitleDragEnabled: 'true',
+    subtitlePositionX: Infinity,
+    subtitlePositionY: 101,
+    subtitlePositionCustom: 1
+  });
+  assert.equal(invalid.subtitleScalePercent, 100);
+  assert.equal(invalid.subtitleDragEnabled, false);
+  assert.equal(invalid.subtitlePositionX, 50);
+  assert.equal(invalid.subtitlePositionY, 100);
+  assert.equal(invalid.subtitlePositionCustom, false);
+});
+
+test('display settings page exposes and saves scale, drag, and position reset controls', () => {
+  const html = readFileSync(join(root, 'options/options.html'), 'utf8');
+  const options = readFileSync(join(root, 'options/options.js'), 'utf8');
+
+  assert.match(html, /<input type="range" id="subtitleScale"[^>]*min="1"[^>]*max="300"[^>]*step="1"/);
+  assert.match(html, /id="subtitleDragEnabled"/);
+  assert.match(html, /id="resetSubtitlePosition"/);
+  assert.match(options, /subtitleScalePercent:\s*parseInt\(els\.subtitleScale\.value\)/);
+  assert.match(options, /subtitleDragEnabled:\s*els\.subtitleDragEnabled\.checked/);
+  assert.match(options, /updateSettings\(\{\s*subtitlePositionCustom:\s*false\s*\}\)/);
+});
+
+test('live preview applies scale and drag state immediately', () => {
+  const options = readFileSync(join(root, 'options/options.js'), 'utf8');
+
+  assert.match(options, /els\.subtitleScale\.addEventListener\('input',[\s\S]*?updatePreview\(\)/);
+  assert.match(options, /--preview-scale/);
+  assert.match(options, /subtitleDragEnabled\.checked/);
+  assert.match(options, /dataset\.dragEnabled/);
+  const css = readFileSync(join(root, 'options/options.css'), 'utf8');
+  assert.match(css, /\.preview-captions\s*\{[^}]*transform:\s*scale\(var\(--preview-scale, 1\)\)/);
+  assert.match(css, /data-drag-enabled="true"\]\s+\.preview-captions\s*\{[^}]*cursor:\s*grab/);
+});
+
+test('live preview dragging stays local and respects the enabled toggle', () => {
+  const options = readFileSync(join(root, 'options/options.js'), 'utf8');
+
+  const dragHandler = options.match(/function initializePreviewDragging\(\) \{[\s\S]*?(?=\n    function updatePreview\(\))/)?.[0] || '';
+  assert.match(dragHandler, /mousedown/);
+  assert.match(dragHandler, /mousemove/);
+  assert.match(dragHandler, /mouseup/);
+  assert.match(dragHandler, /dataset\.dragEnabled|subtitleDragEnabled\.checked/);
+  assert.doesNotMatch(dragHandler, /StorageHelper/);
+});
+
+test('scale keyboard shortcut requires Ctrl+Alt, steps by ten, and ignores editable targets', () => {
+  const content = readFileSync(join(root, 'content/content.js'), 'utf8');
+  assert.match(content, /event\.ctrlKey && event\.altKey && !event\.shiftKey && !event\.metaKey/);
+  assert.match(content, /event\.code === 'ArrowUp' \? 10 : -10/);
+  assert.match(content, /Math\.min\(300, Math\.max\(1, currentSettings\.subtitleScalePercent \+ delta\)\)/);
+  assert.match(content, /StorageHelper\.updateSettings\(\{ subtitleScalePercent \}\)/);
+  assert.match(content, /if \(!currentSettings\?\.enabled \|\| isEditableTarget\(event\.target\)\) return/);
+});
+
 test('partial settings saves preserve unrelated preferences', async () => {
   const { storage, state } = loadStorage({
     enabled: true,
@@ -65,6 +145,22 @@ test('partial settings saves preserve unrelated preferences', async () => {
   assert.equal(saved.subtitleDisplayMode, 'original');
   assert.equal(saved.fontSize, 22);
   assert.equal(state.settings.showTranslatedSubtitle, false);
+});
+
+test('partial settings saves preserve custom subtitle position and unrelated values', async () => {
+  const { storage } = loadStorage({
+    targetLanguage: 'ja',
+    subtitlePositionCustom: true,
+    subtitlePositionX: 24,
+    subtitlePositionY: 76
+  });
+
+  const saved = await storage.saveSettings({ subtitleScalePercent: 175 });
+  assert.equal(saved.targetLanguage, 'ja');
+  assert.equal(saved.subtitlePositionCustom, true);
+  assert.equal(saved.subtitlePositionX, 24);
+  assert.equal(saved.subtitlePositionY, 76);
+  assert.equal(saved.subtitleScalePercent, 175);
 });
 
 class MiniTarget {

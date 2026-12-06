@@ -15,6 +15,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         localModel: document.getElementById('localModel'),
         fontSize: document.getElementById('fontSize'),
         fontSizeValue: document.getElementById('fontSizeValue'),
+        subtitleScale: document.getElementById('subtitleScale'),
+        subtitleScaleValue: document.getElementById('subtitleScaleValue'),
+        subtitleDragEnabled: document.getElementById('subtitleDragEnabled'),
+        resetSubtitlePosition: document.getElementById('resetSubtitlePosition'),
         subtitlePosition: document.getElementById('subtitlePosition'),
         backgroundOpacity: document.getElementById('subtitleBackgroundOpacity'),
         backgroundOpacityValue: document.getElementById('backgroundOpacityValue'),
@@ -54,12 +58,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         els.fontSizeValue.textContent = els.fontSize.value;
         updatePreview();
     });
+    els.subtitleScale.addEventListener('input', () => {
+        els.subtitleScaleValue.textContent = els.subtitleScale.value;
+        updatePreview();
+    });
     els.backgroundOpacity.addEventListener('input', () => {
         els.backgroundOpacityValue.textContent = els.backgroundOpacity.value;
         updatePreview();
     });
     [
-        els.fontSize, els.backgroundOpacity, els.subtitlePosition,
+        els.fontSize, els.subtitleScale, els.subtitleDragEnabled, els.backgroundOpacity, els.subtitlePosition,
         els.knownColor, els.unknownColor,
         ...document.querySelectorAll('input[name="subtitleDisplayMode"]')
     ].forEach(control => {
@@ -110,6 +118,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (error) {
             populateForm(settings);
             showSaveMessage(`Could not save settings: ${error.message}`, true);
+        }
+    });
+
+    // Reset custom subtitle position
+    els.resetSubtitlePosition.addEventListener('click', async () => {
+        try {
+            settings = await StorageHelper.updateSettings({ subtitlePositionCustom: false });
+            showSaveMessage('Subtitle position reset.', false, 1400);
+        } catch (error) {
+            populateForm(settings);
+            showSaveMessage(`Could not reset subtitle position: ${error.message}`, true);
         }
     });
 
@@ -195,6 +214,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Display settings
         els.fontSize.value = s.fontSize;
         els.fontSizeValue.textContent = s.fontSize;
+        els.subtitleScale.value = s.subtitleScalePercent;
+        els.subtitleScaleValue.textContent = s.subtitleScalePercent;
+        els.subtitleDragEnabled.checked = s.subtitleDragEnabled;
         els.subtitlePosition.value = s.subtitlePosition;
         els.backgroundOpacity.value = Math.round(s.subtitleBackgroundOpacity * 100);
         els.backgroundOpacityValue.textContent = Math.round(s.subtitleBackgroundOpacity * 100);
@@ -228,6 +250,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             showPanel: els.showPanel.checked,
             subtitleDisplayMode: displayMode,
             fontSize: parseInt(els.fontSize.value),
+            subtitleScalePercent: parseInt(els.subtitleScale.value),
+            subtitleDragEnabled: els.subtitleDragEnabled.checked,
             subtitlePosition: els.subtitlePosition.value,
             subtitleBackgroundOpacity: parseInt(els.backgroundOpacity.value) / 100,
             knownWordColor: els.knownColor.value,
@@ -246,6 +270,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             showOriginalSubtitle: displayMode !== 'translated',
             showTranslatedSubtitle: displayMode !== 'original',
             fontSize: parseInt(els.fontSize.value),
+            subtitleScalePercent: parseInt(els.subtitleScale.value),
+            subtitleDragEnabled: els.subtitleDragEnabled.checked,
             subtitlePosition: els.subtitlePosition.value,
             subtitleBackgroundOpacity: parseInt(els.backgroundOpacity.value) / 100,
             knownWordColor: els.knownColor.value,
@@ -280,16 +306,74 @@ document.addEventListener('DOMContentLoaded', async () => {
         }, 150);
     }
 
+    let previewDrag = null;
+    function initializePreviewDragging() {
+        if (!els.preview) return;
+        const video = els.preview.querySelector('.preview-video');
+        const captions = els.preview.querySelector('.preview-captions');
+        if (!video || !captions) return;
+
+        video.addEventListener('mousedown', event => {
+            if (!els.subtitleDragEnabled.checked || !captions.contains(event.target)) return;
+
+            const videoRect = video.getBoundingClientRect();
+            const scale = Number(els.subtitleScale.value) / 100 || 1;
+            const width = captions.offsetWidth * scale;
+            const height = captions.offsetHeight * scale;
+            captions.classList.add('is-positioned');
+            captions.style.left = `${Math.max(0, (video.clientWidth - width) / 2)}px`;
+            captions.style.top = `${els.preview.dataset.position === 'top' ? 40 : Math.max(0, video.clientHeight - height - 28)}px`;
+            captions.style.right = 'auto';
+            captions.style.bottom = 'auto';
+            const captionRect = captions.getBoundingClientRect();
+            previewDrag = {
+                offsetX: (event.clientX - captionRect.left) / scale,
+                offsetY: (event.clientY - captionRect.top) / scale
+            };
+            captions.classList.add('is-dragging');
+            event.preventDefault();
+        });
+
+        document.addEventListener('mousemove', event => {
+            if (!previewDrag) return;
+            if (!els.subtitleDragEnabled.checked) {
+                previewDrag = null;
+                captions.classList.remove('is-dragging');
+                return;
+            }
+            const videoRect = video.getBoundingClientRect();
+            const scale = Number(els.subtitleScale.value) / 100 || 1;
+            const width = captions.offsetWidth;
+            const height = captions.offsetHeight;
+            const maxLeft = Math.max(0, video.clientWidth / scale - width);
+            const maxTop = Math.max(0, video.clientHeight / scale - height);
+            const left = Math.min(maxLeft, Math.max(0, (event.clientX - videoRect.left) / scale - previewDrag.offsetX));
+            const top = Math.min(maxTop, Math.max(0, (event.clientY - videoRect.top) / scale - previewDrag.offsetY));
+            captions.style.left = `${left}px`;
+            captions.style.top = `${top}px`;
+        });
+
+        document.addEventListener('mouseup', () => {
+            if (!previewDrag) return;
+            previewDrag = null;
+            captions.classList.remove('is-dragging');
+        });
+    }
+
     function updatePreview() {
         if (!els.preview) return;
         const mode = document.querySelector('input[name="subtitleDisplayMode"]:checked')?.value || 'bilingual';
         els.preview.dataset.mode = mode;
         els.preview.dataset.position = els.subtitlePosition.value;
+        els.preview.dataset.dragEnabled = String(els.subtitleDragEnabled.checked);
+        els.preview.style.setProperty('--preview-scale', String(Number(els.subtitleScale.value) / 100));
         els.preview.style.setProperty('--preview-font-size', `${els.fontSize.value}px`);
         els.preview.style.setProperty('--preview-bg-opacity', String(parseInt(els.backgroundOpacity.value) / 100));
         els.preview.style.setProperty('--preview-known-color', els.knownColor.value);
         els.preview.style.setProperty('--preview-unknown-color', els.unknownColor.value);
     }
+
+    initializePreviewDragging();
 
     /**
      * Load vocabulary statistics
