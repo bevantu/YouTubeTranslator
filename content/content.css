@@ -58,6 +58,9 @@
   pointer-events: none;
   cursor: grab;
   touch-action: none;
+  /* Prevent pending gestures from selecting text and starting native drag/drop. */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .yb-subtitle-container[data-drag-enabled="true"] .yb-subtitle-visual {

@@ -39,6 +39,8 @@ test('B01 pointer released outside before threshold clears pending gesture and h
   near(afterHover.visual.x, before.visual.x, 1, 'hover x');
   near(afterHover.visual.y, before.visual.y, 1, 'hover y');
   assert.equal(afterHover.writes.length, 0);
+  assert.equal(await page.evaluate(() => getSelection().toString()), '',
+    'a pending subtitle gesture must not select text and prime a native text drag');
   const word = afterHover.word;
   const dragX = word.x + word.width / 2, dragY = word.y + word.height / 2;
   await page.mouse.move(dragX, dragY);
@@ -50,6 +52,8 @@ test('B01 pointer released outside before threshold clears pending gesture and h
   const afterNextDrag = await geometry(page);
   assert.equal(afterNextDrag.dragStatePresent, false, 'next valid drag must also finish');
   assert.equal(afterNextDrag.writes.length, 1, 'next valid drag must save once');
+  assert.equal(await page.evaluate(() => __events.filter(event => event.type === 'dragstart').length), 0,
+    'native text drag must not take over the next subtitle gesture');
   assert.equal(afterNextDrag.calls.popup, afterHover.calls.popup);
   assert.equal(afterNextDrag.calls.play + afterNextDrag.calls.pause, afterHover.calls.play + afterHover.calls.pause);
   assert.ok(Math.abs(afterNextDrag.visual.x - afterHover.visual.x) > 20, 'next valid drag must move the caption');

@@ -77,7 +77,7 @@ async function createPlayer(browser, settings = {}) {
     document.addEventListener('keydown', event => {
       if (event.code === 'KeyF') enterFullscreen().catch(error => { window.__fullscreenError = error.message; });
     });
-    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click', 'gotpointercapture', 'lostpointercapture']) {
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'dragstart', 'click', 'gotpointercapture', 'lostpointercapture']) {
       document.addEventListener(type, event => window.__events.push({
         type, target: event.target.id || event.target.className,
         buttons: event.buttons, x: event.clientX, y: event.clientY,
